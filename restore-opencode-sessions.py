@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """
-Restore missing IT-Dashboard OpenCode chats from legacy `session` table into `session_v2`.
+Restore missing OpenCode chats from legacy `session` table into `session_v2`.
 
 SAFE BY DEFAULT:
 - Dry-run unless --apply is passed.
 - Makes a timestamped backup of opencode.db (+wal/shm if present) before any write.
 - Inserts ONLY rows that are missing from session_v2. No deletes, no updates.
-- Targets IT-Dashboard sessions by default (including subagent child sessions).
+- Targets ALL missing sessions by default. Use --directory to filter.
 
 Usage (PowerShell):
-  python .\restore-opencode-it-dashboard-chats.py            # dry-run
-  python .\restore-opencode-it-dashboard-chats.py --apply    # real restore (after closing OpenCode)
+  python .\restore-opencode-sessions.py                              # dry-run (all missing)
+  python .\restore-opencode-sessions.py --directory IT-Dashboard     # dry-run (filter)
+  python .\restore-opencode-sessions.py --apply                      # real restore (after closing OpenCode)
 
 Recommended before --apply:
   - Close OpenCode desktop/TUI and stop background service if possible.
@@ -37,7 +38,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", default=DEFAULT_DB, help="Path to opencode.db")
     ap.add_argument("--apply", action="store_true", help="Actually write changes (default: dry-run)")
-    ap.add_argument("--all-missing", action="store_true", help="Restore ALL missing sessions, not just IT-Dashboard")
+    ap.add_argument("--directory", help="Only restore sessions whose directory contains this text (case-insensitive). Default: all missing sessions")
+    ap.add_argument("--all-missing", action="store_true", help="(Compatibility) Restore all missing sessions (default behavior)")
     args = ap.parse_args()
 
     db = os.path.abspath(args.db)
@@ -62,10 +64,10 @@ def main() -> int:
     where = "NOT EXISTS (SELECT 1 FROM session_v2 v WHERE v.id = s.id)"
     params: list[object] = []
     scope = "ALL missing sessions"
-    if not args.all_missing:
-        where += " AND (s.directory LIKE ? OR s.directory LIKE ?)"
-        params.extend(["%IT-Dashboard%", "%IT-Dashboard%"])  # case-insensitive match via LIKE on Windows paths
-        scope = "IT-Dashboard missing sessions (including subagent children)"
+    if args.directory:
+        where += " AND s.directory LIKE ?"
+        params.append(f"%{args.directory}%")
+        scope = f"Missing sessions where directory contains '{args.directory}' (including subagent children)"
 
     q = f"""
     SELECT {', '.join('s.' + '[' + c + ']' for c in common)}
@@ -89,17 +91,18 @@ def main() -> int:
     print(f"Top-level: {len(top)}  |  Child/subagent: {len(children)}")
     print()
     print("Top-level sessions:")
-    for r in top:
+    for r in top[:30]:
         ts = r["time_updated"]
         when = datetime.fromtimestamp(ts / 1000).strftime("%Y-%m-%d %H:%M:%S") if ts else "?"
         print(f"  - {when}  {r['id']}  {r['title']}")
+    if len(top) > 30:
+        print(f"  ... and {len(top)-30} more")
 
     if args.apply:
         if not rows:
             print("\nNothing to restore.")
             return 0
 
-        # Backup before write
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         backup_dir = os.path.join(os.path.dirname(db), f"backup-before-session-restore-{stamp}")
         os.makedirs(backup_dir, exist_ok=True)
@@ -110,7 +113,6 @@ def main() -> int:
                 print(f"Backed up: {src} -> {backup_dir}")
         print(f"Backup dir: {backup_dir}")
 
-        # Re-open writable (we opened read-only above)
         con.close()
         con = sqlite3.connect(db)
         cur = con.cursor()
@@ -123,7 +125,7 @@ def main() -> int:
             cur.execute("BEGIN IMMEDIATE")
             for r in rows:
                 values = [r[c] for c in common]
-                values.append(r["id"])  # for WHERE NOT EXISTS
+                values.append(r["id"])
                 cur.execute(insert, values)
                 inserted += cur.rowcount
             con.commit()
@@ -134,13 +136,14 @@ def main() -> int:
             con.close()
 
         print(f"\nAPPLIED: inserted {inserted} row(s) into session_v2.")
-        print("Reopen OpenCode and check the IT-Dashboard session list.")
+        print("Reopen OpenCode and check the session list.")
         return 0
 
     print("\nDry-run only. No changes made.")
     print("To apply for real (after closing OpenCode):")
-    print(r"  python .\restore-opencode-it-dashboard-chats.py --apply")
-    print("To restore ALL missing sessions (not just IT-Dashboard): add --all-missing")
+    print(r"  python .\restore-opencode-sessions.py --apply")
+    if not args.directory:
+        print("To limit to one project/directory: add --directory IT-Dashboard")
     return 0
 
 

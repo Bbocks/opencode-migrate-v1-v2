@@ -10,19 +10,32 @@ SAFE BY DEFAULT:
 - Dry-run unless --apply is passed.
 - Backs up opencode.db (+wal/shm) before any write.
 - Inserts ONLY session_message rows that do not already exist (by id). No deletes, no updates.
-- Targets restored IT-Dashboard sessions by default (56 rows inserted earlier, identified via pre-restore backup).
+- Targets ALL restored sessions by default (sessions present in session_v2 now but not in the pre-restore backup). Use --directory to filter.
 
 Usage:
-  python .\migrate-opencode-it-dashboard-messages.py            # dry-run
-  python .\migrate-opencode-it-dashboard-messages.py --apply    # apply
+  python .\\migrate-opencode-messages.py                              # dry-run (all restored)
+  python .\\migrate-opencode-messages.py --directory IT-Dashboard     # dry-run (filter)
+  python .\\migrate-opencode-messages.py --apply                      # apply
 """
 from __future__ import annotations
 
-import argparse, json, os, shutil, sqlite3
+import argparse, glob, json, os, shutil, sqlite3
 from datetime import datetime
 
 DEFAULT_DB = os.path.expanduser(r"~/.local/share/opencode/opencode.db")
-DEFAULT_BACKUP = r"C:\Users\brett.bockstein\.local\share\opencode\manual-backup-before-session-restore-20261204-145940\opencode.db"
+
+
+def find_backup(db: str) -> str | None:
+    d = os.path.dirname(db)
+    patterns = [
+        os.path.join(d, "manual-backup-before-session-restore-*", "opencode.db"),
+        os.path.join(d, "backup-before-session-restore-*", "opencode.db"),
+    ]
+    candidates = []
+    for p in patterns:
+        candidates.extend(glob.glob(p))
+    candidates.sort(reverse=True)
+    return candidates[0] if candidates else None
 
 
 def jload(s):
@@ -400,17 +413,20 @@ def transform_session(session_row, messages, parts):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", default=DEFAULT_DB)
-    ap.add_argument("--backup", default=DEFAULT_BACKUP, help="Pre-restore backup DB used to identify restored sessions")
+    ap.add_argument("--backup", help="Pre-restore backup opencode.db used to identify restored sessions. Auto-detected if omitted.")
+    ap.add_argument("--directory", help="Only migrate sessions whose directory contains this text (case-insensitive). Default: all restored sessions")
     ap.add_argument("--apply", action="store_true")
-    ap.add_argument("--all-restored", action="store_true", help="Target all restored sessions (not just IT-Dashboard)")
+    ap.add_argument("--all-restored", action="store_true", help="(Compatibility) Target all restored sessions (default behavior)")
     args = ap.parse_args()
 
     db = os.path.abspath(args.db)
-    bak = os.path.abspath(args.backup)
-    for p, label in [(db,"DB"),(bak,"Backup")]:
-        if not os.path.exists(p):
-            print(f"ERROR: {label} not found: {p}")
-            return 2
+    bak = os.path.abspath(args.backup) if args.backup else find_backup(db)
+    if not bak or not os.path.exists(bak):
+        print("ERROR: Pre-restore backup not found. Pass --backup <path-to-pre-restore-opencode.db>")
+        return 2
+    if not os.path.exists(db):
+        print(f"ERROR: DB not found: {db}")
+        return 2
 
     con = sqlite3.connect(f"file:{bak.replace('?','%3f')}?mode=ro", uri=True)
     cur = con.cursor()
@@ -422,8 +438,12 @@ def main():
     con.row_factory = sqlite3.Row
     cur = con.cursor()
 
-    where = "s.directory LIKE '%IT-Dashboard%'" if not args.all_restored else "1=1"
-    cur.execute(f"SELECT s.* FROM session s WHERE {where} ORDER BY s.time_updated DESC")
+    where = "1=1"
+    params = []
+    if args.directory:
+        where = "s.directory LIKE ?"
+        params.append(f"%{args.directory}%")
+    cur.execute(f"SELECT s.* FROM session s WHERE {where} ORDER BY s.time_updated DESC", params)
     sessions = [dict(r) for r in cur.fetchall()]
     # restored = in session table and in session_v2 now but not in backup session_v2
     cur.execute("SELECT id FROM session_v2")
@@ -431,8 +451,11 @@ def main():
     targets = [s for s in sessions if s["id"] in cur_v2 and s["id"] not in old_v2]
 
     print(f"DB: {db}")
+    print(f"Backup (pre-restore): {bak}")
     print(f"Mode: {'APPLY' if args.apply else 'DRY-RUN (no changes)'}")
-    print(f"Target sessions (restored IT-Dashboard): {len(targets)}")
+    scope = args.directory if args.directory else "all directories"
+    print(f"Scope: {scope}")
+    print(f"Target sessions (restored, missing from pre-restore backup): {len(targets)}")
 
     total_msgs = 0
     total_parts = 0
@@ -478,7 +501,9 @@ def main():
     if not args.apply:
         print("\nDry-run only. No changes made.")
         print("To apply:")
-        print(r"  python .\migrate-opencode-it-dashboard-messages.py --apply")
+        print(r"  python .\migrate-opencode-messages.py --apply")
+    if not args.directory:
+        print("To limit to one project/directory: add --directory IT-Dashboard")
         con.close()
         return 0
 
