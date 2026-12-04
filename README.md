@@ -2,6 +2,8 @@
 
 Helper scripts for recovering OpenCode chats missing after the v1→v2 migration gap (sessions/messages left in legacy `session`/`message`/`part` tables and not imported into `session_v2`/`session_message`).
 
+I built this to fix an issue for myself on Windows. Not planning on Mac or Linux support.
+
 Works for **all chats/projects** (not limited to one directory). By default scripts target all missing/restored sessions; use `--directory <name>` to limit to a specific project.
 
 ## Context
