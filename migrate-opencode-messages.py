@@ -14,7 +14,7 @@ SAFE BY DEFAULT:
 
 Usage:
   python .\\migrate-opencode-messages.py                              # dry-run (all restored)
-  python .\\migrate-opencode-messages.py --directory IT-Dashboard     # dry-run (filter)
+  python .\\migrate-opencode-messages.py --directory <name>     # dry-run (filter)
   python .\\migrate-opencode-messages.py --apply                      # apply
 """
 from __future__ import annotations
@@ -503,7 +503,7 @@ def main():
         print("To apply:")
         print(r"  python .\migrate-opencode-messages.py --apply")
     if not args.directory:
-        print("To limit to one project/directory: add --directory IT-Dashboard")
+        print("To limit to one project/directory: add --directory <name>")
         con.close()
         return 0
 

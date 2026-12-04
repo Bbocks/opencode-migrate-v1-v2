@@ -10,7 +10,7 @@ SAFE BY DEFAULT:
 
 Usage (PowerShell):
   python .\restore-opencode-sessions.py                              # dry-run (all missing)
-  python .\restore-opencode-sessions.py --directory IT-Dashboard     # dry-run (filter)
+  python .\restore-opencode-sessions.py --directory <name>     # dry-run (filter)
   python .\restore-opencode-sessions.py --apply                      # real restore (after closing OpenCode)
 
 Recommended before --apply:
@@ -143,7 +143,7 @@ def main() -> int:
     print("To apply for real (after closing OpenCode):")
     print(r"  python .\restore-opencode-sessions.py --apply")
     if not args.directory:
-        print("To limit to one project/directory: add --directory IT-Dashboard")
+        print("To limit to one project/directory: add --directory <name>")
     return 0
 
 

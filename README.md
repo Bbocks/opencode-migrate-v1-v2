@@ -7,8 +7,12 @@ Works for **all chats/projects** (not limited to one directory). By default scri
 ## Context
 
 - OpenCode DB: `%USERPROFILE%\.local\share\opencode\opencode.db`
-- Related issues: anomalyco/opencode #50130, #58840, #57000, #58041
-- Related fix PR: anomalyco/opencode #54272 (`fix(core): import V1 sessions created after migration completes`)
+- Related issues:
+  - [anomalyco/opencode#50130](https://github.com/anomalyco/opencode/issues/50130)
+  - [anomalyco/opencode#58840](https://github.com/anomalyco/opencode/issues/58840)
+  - [anomalyco/opencode#57000](https://github.com/anomalyco/opencode/issues/57000)
+  - [anomalyco/opencode#58041](https://github.com/anomalyco/opencode/issues/58041)
+- Related fix PR: [anomalyco/opencode#54272](https://github.com/anomalyco/opencode/pull/54272) (`fix(core): import V1 sessions created after migration completes`)
 
 These scripts are **safe by default** (dry-run unless `--apply`) and make timestamped DB backups before writes.
 
@@ -19,7 +23,7 @@ Copies missing session metadata rows from legacy `session` -> `session_v2` (no d
 
 ```powershell
 python .\restore-opencode-sessions.py                         # dry-run (all missing)
-python .\restore-opencode-sessions.py --directory IT-Dashboard # dry-run (one project)
+python .\restore-opencode-sessions.py --directory <name> # dry-run (one project)
 python .\restore-opencode-sessions.py --apply                 # apply
 ```
 
@@ -28,7 +32,7 @@ Fixes restored rows that cause `Schema validation failed` / HTTP 500 because leg
 
 ```powershell
 python .\fix-restored-session-permissions.py                         # dry-run
-python .\fix-restored-session-permissions.py --directory IT-Dashboard # dry-run (one project)
+python .\fix-restored-session-permissions.py --directory <name> # dry-run (one project)
 python .\fix-restored-session-permissions.py --apply                 # apply
 ```
 
@@ -39,7 +43,7 @@ Best-effort port of OpenCode's `transformSession` (v1-migration) to migrate lega
 
 ```powershell
 python .\migrate-opencode-messages.py                         # dry-run (all restored)
-python .\migrate-opencode-messages.py --directory IT-Dashboard # dry-run (one project)
+python .\migrate-opencode-messages.py --directory <name> # dry-run (one project)
 python .\migrate-opencode-messages.py --apply                 # apply
 ```
 
