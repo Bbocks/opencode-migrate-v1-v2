@@ -502,8 +502,8 @@ def main():
         print("\nDry-run only. No changes made.")
         print("To apply:")
         print(r"  python .\migrate-opencode-messages.py --apply")
-    if not args.directory:
-        print("To limit to one project/directory: add --directory <name>")
+        if not args.directory:
+            print("To limit to one project/directory: add --directory <name>")
         con.close()
         return 0
 

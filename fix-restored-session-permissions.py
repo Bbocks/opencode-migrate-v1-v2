@@ -88,6 +88,8 @@ def main() -> int:
         print("\nDry-run only. No changes made.")
         print("To apply:")
         print(r"  python .\fix-restored-session-permissions.py --apply")
+        if not args.directory:
+            print("To limit to one project/directory: add --directory <name>")
         return 0
 
     if not needs_fix:

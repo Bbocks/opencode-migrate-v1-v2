@@ -140,7 +140,7 @@ def main() -> int:
         return 0
 
     print("\nDry-run only. No changes made.")
-    print("To apply for real (after closing OpenCode):")
+    print("To apply:")
     print(r"  python .\restore-opencode-sessions.py --apply")
     if not args.directory:
         print("To limit to one project/directory: add --directory <name>")
